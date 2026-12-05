@@ -1,2 +1,0 @@
-# Fischer-Bot
-Fischer-bot
