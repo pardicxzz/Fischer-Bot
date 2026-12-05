@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Juega contra el estilo de Bobby Fischer</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { --size: min(92vw, 560px); }
+  body {
+    margin: 0; min-height: 100vh; background: #262421; color: #eee;
+    font-family: system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center; padding: 16px;
+  }
+  h1 { margin: 6px 0 2px; font-size: 22px; }
+  .sub { color: #999; font-size: 13px; margin-bottom: 12px; text-align: center; }
+  #controls {
+    display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;
+    align-items: center; margin-bottom: 12px;
+  }
+  select, button {
+    padding: 8px 12px; border-radius: 6px; border: none;
+    font-size: 14px; background: #3d3a37; color: #eee; cursor: pointer;
+  }
+  button.primary { background: #81b64c; color: #fff; font-weight: bold; }
+  button:hover { filter: brightness(1.15); }
+
+  /* ---------- Tarjetas de jugador (estilo Chess.com) ---------- */
+  .tag {
+    width: var(--size);
+    display: flex; align-items: center; gap: 10px;
+    padding: 6px 4px;
+  }
+  .avatar {
+    position: relative; width: 44px; height: 44px; flex: none;
+    border-radius: 4px; overflow: hidden; background: #4b4845;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: bold; font-size: 16px; color: #ddd;
+  }
+  .avatar img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: center top;
+  }
+  .who { display: flex; flex-direction: column; min-width: 0; }
+  .name { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .title {
+    background: #b33430; color: #fff; font-size: 11px; font-weight: bold;
+    padding: 1px 5px; border-radius: 3px; letter-spacing: 0.5px;
+  }
+  .rating { color: #a8a6a3; font-weight: normal; }
+  .state { font-size: 12px; color: #8fbf5a; min-height: 15px; }
+
+  #board {
+    width: var(--size);
+    height: var(--size);
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-rows: repeat(8, minmax(0, 1fr));
+    border: 4px solid #3d3a37;
+    border-radius: 4px;
+    box-sizing: content-box;
+  }
+  .sq {
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; height: 100%;
+    min-width: 0; min-height: 0; overflow: hidden;
+    position: relative; cursor: pointer; user-select: none;
+    line-height: 1;
+  }
+  .sq span {
+    font-size: calc(var(--size) / 8 * 0.78);
+    line-height: 1;
+    font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", "Arial Unicode MS", sans-serif;
+    display: block;
+    transform: translateY(-2%);
+  }
+  .light { background: #eeeed2; }
+  .dark  { background: #769656; }
+  .sq.selected { background: #f6f669 !important; }
+  .sq.last { background: #cdd26a !important; }
+  .sq.check { background: #e5534b !important; }
+  .sq.hint::after {
+    content: ""; width: 28%; height: 28%; border-radius: 50%;
+    background: rgba(0, 0, 0, 0.25); position: absolute;
+  }
+  .sq.hint.capture::after {
+    width: 86%; height: 86%; background: transparent;
+    border: 4px solid rgba(0, 0, 0, 0.25);
+  }
+  .piece-w { color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; }
+  .piece-b { color: #111; text-shadow: 0 0 2px rgba(255, 255, 255, 0.5); }
+
+  /* ---------- Insignia de clasificación sobre la casilla ---------- */
+  .sq .badge {
+    position: absolute; top: 3px; right: 3px; z-index: 3;
+    width: max(20px, calc(var(--size) / 8 * 0.36));
+    height: max(20px, calc(var(--size) / 8 * 0.36));
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font: 700 13px system-ui, sans-serif; line-height: 1;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+    pointer-events: none;
+  }
+
+  /* ---------- Panel de comentario de la jugada ---------- */
+  #feedback {
+    width: var(--size); margin-top: 6px; min-height: 54px;
+    background: #302e2b; border-radius: 6px; padding: 8px 12px;
+    display: flex; align-items: center; gap: 12px; font-size: 14px;
+  }
+  .fb-icon {
+    flex: none; width: 32px; height: 32px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 15px;
+  }
+  .fb-text { flex: 1; min-width: 0; }
+  .fb-sub { color: #a8a6a3; font-size: 12px; margin-top: 2px; }
+  .fb-dim { color: #a8a6a3; }
+  .fb-eval {
+    flex: none; font-weight: 700; font-size: 12px;
+    padding: 3px 7px; border-radius: 4px;
+  }
+  .fb-eval.pos { background: #fff; color: #262421; }
+  .fb-eval.neg { background: #403d39; color: #eee; }
+
+  #status { margin-top: 8px; font-size: 16px; min-height: 24px; text-align: center; }
+  #info {
+    margin-top: 4px; font-size: 12px; color: #8fbf5a; min-height: 18px;
+    text-align: center; width: var(--size);
+  }
+  #moves {
+    margin-top: 8px; width: var(--size); font-size: 13px; color: #aaa;
+    max-height: 90px; overflow-y: auto; text-align: center;
+  }
+  .mv { margin-right: 10px; white-space: nowrap; }
+  .ms { font-weight: 700; margin-left: 1px; }
+</style>
+</head>
+<body>
+  <h1>♟️ Bot estilo Bobby Fischer</h1>
+  <div class="sub">Repertorio de Fischer + Stockfish filtrado por su estilo de juego</div>
+
+  <div id="controls">
+    <label>Juegas con
+      <select id="color">
+        <option value="w">Blancas</option>
+        <option value="b">Negras</option>
+        <option value="r">Al azar</option>
+      </select>
+    </label>
+    <label>Época
+      <select id="era">
+        <option value="young">Fischer niño (1953)</option>
+        <option value="mid">Fischer joven (1957)</option>
+        <option value="60s">Fischer 1962</option>
+        <option value="peak" selected>Fischer 1972 (máximo)</option>
+      </select>
+    </label>
+    <button class="primary" id="newGame">Nueva partida</button>
+    <button id="undo">Deshacer</button>
+    <button id="flip">Girar tablero</button>
+  </div>
+
+  <!-- Tarjeta del bot (arriba) -->
+  <div class="tag" id="botTag">
+    <div class="avatar">
+      BF
+      <img src="fischer.jpg" alt="Bobby Fischer" onerror="this.style.display='none'">
+    </div>
+    <div class="who">
+      <div class="name">
+        <span class="title">GM</span>
+        <span>Bobby Fischer</span>
+        <span class="rating">(2785)</span>
+      </div>
+      <div class="state" id="botState"></div>
+    </div>
+  </div>
+
+  <div id="board"></div>
+
+  <!-- Tarjeta del jugador (abajo) -->
+  <div class="tag" id="youTag">
+    <div class="avatar">TÚ</div>
+    <div class="who">
+      <div class="name"><span>Tú</span></div>
+      <div class="state" id="youState"></div>
+    </div>
+  </div>
+
+  <div id="feedback"></div>
+
+  <div id="status">Cargando motor...</div>
+  <div id="info"></div>
+  <div id="moves"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script>
+  const STOCKFISH_URL = "https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js";
+
+  /* ============================================================
+     CONFIGURACIÓN DE "ÉPOCAS"
+     threshold: cuántos centipeones peor que la mejor jugada acepta
+                el bot si la jugada "huele más a Fischer".
+     movetime:  milisegundos que piensa el motor.
+     ============================================================ */
+  const ERAS = {
+    young: { threshold: 160, movetime: 300 },
+    mid:   { threshold: 80,  movetime: 800 },
+    "60s": { threshold: 40,  movetime: 1500 },
+    peak:  { threshold: 20,  movetime: 2500 }
+  };
+
+  /* ============================================================
+     LIBRO DE APERTURAS: repertorio de Fischer
+     Cada línea es una secuencia SAN completa (sin + ni #).
+     El bot sólo usa las jugadas que le tocan a su color.
+     THEORY guarda TODAS las jugadas (de ambos bandos) para poder
+     marcar tus jugadas como "De libro".
+     ============================================================ */
+  const BOOK = { w: {}, b: {} };
+  const THEORY = new Set();
+
+  function addLine(botColor, text) {
+    const moves = text.trim().split(/\s+/);
+    for (let i = 0; i < moves.length; i++) {
+      THEORY.add(moves.slice(0, i + 1).join(" "));
+      const isWhiteMove = i % 2 === 0;
+      if ((botColor === "w") !== isWhiteMove) continue;
+      const key = moves.slice(0, i).join(" ");
+      (BOOK[botColor][key] = BOOK[botColor][key] || []).push(moves[i]);
+    }
+  }
+
+  // --- Fischer con blancas: siempre 1.e4 ---
+  [
+    "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3",
+    "e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 O-O f6 d4 exd4 Nxd4 c5 Nb3 Qxd1 Rxd1 Bg4 f3 Be6",
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bc4 e6 Bb3 b5 O-O Bb7 Re1 Nbd7",
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6 f4 Be7 Qf3 Qc7 O-O-O Nbd7",
+    "e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 d6 Bg5 Bd7 Qd2 g6 O-O-O Bg7 f3",
+    "e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 Bd3 Nc6 Nxc6 bxc6 O-O d5",
+    "e4 e6 d3 d5 Nd2 Nf6 Ngf3 c5 g3 Nc6 Bg2 Be7 O-O O-O Re1",
+    "e4 c6 Nc3 d5 Nf3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Ne5 Bh7",
+    "e4 d5 exd5 Qxd5 Nc3 Qa5 d4 c6 Nf3 Nf6",
+    "e4 Nf6 e5 Nd5 d4 d6 Nf3 Bg4 Be2 e6 O-O Be7 c4 Nb6 Nc3 O-O",
+    "e4 d6 d4 Nf6 Nc3 g6 Nf3 Bg7 Be2 O-O O-O",
+    "e4 g6 d4 Bg7 Nc3 d6 Nf3 Nf6 Be2 O-O O-O"
+  ].forEach((l) => addLine("w", l));
+
+  // --- Fischer con negras ---
+  [
+    "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7",
+    "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Rb1 O-O",
+    "d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6",
+    "Nf3 Nf6 c4 g6 Nc3 Bg7 e4 d6 d4 O-O Be2 e5 O-O Nc6",
+    "c4 Nf6 Nc3 g6 e4 d6 d4 Bg7 Nf3 O-O Be2 e5",
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 f3 Be7 Qd2 O-O O-O-O Nbd7 g4 b5",
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6 f4 Be7 Qf3 Qc7 O-O-O Nbd7 g4 b5",
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bc4 e6 Bb3 b5 O-O Be7 Qf3 Qc7 Qg3 O-O",
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bc4 Qb6 Nb3 e6 Bg5 Nbd7 f4 Qc7",
+    "e4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 d3 d6 Be3 Nf6",
+    "e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 cxd4 d6 Nf3 Nc6 Bc4 Nb6"
+  ].forEach((l) => addLine("b", l));
+
+  /* ============================================================
+     CLASIFICACIONES DE JUGADAS (estilo Chess.com)
+     ============================================================ */
+  const BOOK_ICON =
+    '<svg viewBox="0 0 24 24" width="15" height="15"><path fill="#fff" d="M2 5c3.5-1.2 7-.8 10 1.3 3-2.1 6.5-2.5 10-1.3v14c-3.5-1.2-7-.8-10 1.3-3-2.1-6.5-2.5-10-1.3z"/></svg>';
+
+  const CLS = {
+    brilliant:  { icon: "!!",  color: "#1baca6", phrase: "es una jugada brillante" },
+    great:      { icon: "!",   color: "#5c8bb0", phrase: "es una jugada genial" },
+    best:       { icon: "★",   color: "#81b64c", phrase: "es la mejor jugada" },
+    excellent:  { icon: "✔\uFE0E", color: "#96bc4b", phrase: "es una jugada excelente" },
+    good:       { icon: "✓",   color: "#a3b86c", phrase: "es una buena jugada" },
+    book:       { icon: BOOK_ICON, color: "#a88865", phrase: "es una jugada de libro" },
+    inaccuracy: { icon: "?!",  color: "#f7c631", fg: "#4a3b00", phrase: "es una imprecisión" },
+    mistake:    { icon: "?",   color: "#e58f2a", phrase: "es un error" },
+    miss:       { icon: "✗",   color: "#e8696b", phrase: "es una ocasión perdida" },
+    blunder:    { icon: "??",  color: "#ca3431", phrase: "es un error grave" }
+  };
+  const NEG = new Set(["inaccuracy", "mistake", "miss", "blunder"]);
+  const SHOWN = new Set(["brilliant", "great", "inaccuracy", "mistake", "miss", "blunder"]);
+
+  /* ============================================================
+     ESTADO
+     ============================================================ */
+  // \uFE0E fuerza el modo texto (evita que se dibujen como emoji)
+  const PIECES = {
+    wk: "♚\uFE0E", wq: "♛\uFE0E", wr: "♜\uFE0E", wb: "♝\uFE0E", wn: "♞\uFE0E", wp: "♟\uFE0E",
+    bk: "♚\uFE0E", bq: "♛\uFE0E", br: "♜\uFE0E", bb: "♝\uFE0E", bn: "♞\uFE0E", bp: "♟\uFE0E"
+  };
+
+  const game = new Chess();
+  let playerColor = "w";
+  let flipped = false;
+  let selected = null;
+  let legalFromSelected = [];
+  let lastMove = null;
+  let engineThinking = false;
+  let engineReady = false;
+  let engine = null;
+  let staleBest = 0;      // respuestas "bestmove" a ignorar (búsquedas canceladas)
+  let cands = {};         // candidatas de la búsqueda actual (MultiPV)
+  let bookTimer = null;   // temporizador de la jugada de libro
+
+  // Clasificación de jugadas
+  const classes = [];     // classes[ply] = clave de clasificación (sólo jugadas tuyas)
+  let lastUserCls = null; // { square, key } para la insignia del tablero
+  let fbToken = 0;        // identifica la jugada que se está analizando
+
+  const boardEl = document.getElementById("board");
+  const statusEl = document.getElementById("status");
+  const movesEl = document.getElementById("moves");
+  const infoEl = document.getElementById("info");
+  const botStateEl = document.getElementById("botState");
+  const youStateEl = document.getElementById("youState");
+  const feedbackEl = document.getElementById("feedback");
+
+  const botColor = () => (playerColor === "w" ? "b" : "w");
+  const strip = (san) => san.replace(/[+#!?]/g, "");
+
+  /* ============================================================
+     LECTURA DE LÍNEAS "info" DE STOCKFISH
+     ============================================================ */
+  function parseInfoLine(line) {
+    const m = line.match(/depth (\d+).*? multipv (\d+) score (cp|mate) (-?\d+).*? pv (\S+)/);
+    if (!m) return null;
+    const depth = +m[1], idx = +m[2], kind = m[3], val = +m[4], move = m[5];
+    let score;
+    if (kind === "cp") score = val;
+    else score = val > 0 ? 100000 - val : -100000 - val;
+    return { depth, idx, score, move };
+  }
+
+  /* ============================================================
+     MOTOR DEL BOT
+     ============================================================ */
+  function startEngine() {
+    try {
+      const blob = new Blob([`importScripts("${STOCKFISH_URL}");`], { type: "application/javascript" });
+      engine = new Worker(URL.createObjectURL(blob));
+    } catch (e) {
+      statusEl.textContent = "No se pudo iniciar el motor: " + e.message;
+      return;
+    }
+
+    engine.onmessage = (e) => {
+      const line = typeof e.data === "string" ? e.data : "";
+      if (line === "uciok") {
+        engine.postMessage("setoption name MultiPV value 4");
+        engine.postMessage("setoption name Skill Level value 20");
+        engine.postMessage("isready");
+      } else if (line === "readyok") {
+        if (!engineReady) {
+          engineReady = true;
+          updateStatus();
+          maybeBotMove();
+        }
+      } else if (line.startsWith("info") && line.includes(" pv ") && !/bound/.test(line)) {
+        const r = parseInfoLine(line);
+        if (r && (!cands[r.idx] || r.depth >= cands[r.idx].depth)) cands[r.idx] = r;
+      } else if (line.startsWith("bestmove")) {
+        if (staleBest > 0) { staleBest--; return; }
+        const mv = line.split(" ")[1];
+        engineThinking = false;
+        finishEngineSearch(mv);
+      }
+    };
+
+    engine.onerror = () => {
+      statusEl.textContent = "Error cargando Stockfish. Revisa tu conexión a internet.";
+    };
+
+    engine.postMessage("uci");
+  }
+
+  /* ============================================================
+     MOTOR ANALISTA (segundo Stockfish, sólo para clasificar tus jugadas)
+     Trabaja con una cola: un análisis a la vez.
+     ============================================================ */
+  let analyzer = null;
+  let analyzerReadyP = null;
+  let anReadyResolve = null;
+  let analyzerFailed = false;
+  let anQueue = Promise.resolve();
+  let anCur = null;
+  let gen = 0;            // se incrementa al cancelar (nueva partida, deshacer)
+
+  function startAnalyzer() {
+    try {
+      const blob = new Blob([`importScripts("${STOCKFISH_URL}");`], { type: "application/javascript" });
+      analyzer = new Worker(URL.createObjectURL(blob));
+    } catch (e) {
+      analyzer = null;
+      return;
+    }
+    analyzerReadyP = new Promise((res) => { anReadyResolve = res; });
+
+    analyzer.onmessage = (e) => {
+      const line = typeof e.data === "string" ? e.data : "";
+      if (line === "uciok") {
+        analyzer.postMessage("isready");
+      } else if (line === "readyok") {
+        if (anReadyResolve) { anReadyResolve(); anReadyResolve = null; }
+      } else if (anCur && line.startsWith("info") && line.includes(" pv ") && !/bound/.test(line)) {
+        const r = parseInfoLine(line);
+        if (r && (!anCur.lines[r.idx] || r.depth >= anCur.lines[r.idx].depth)) anCur.lines[r.idx] = r;
+      } else if (anCur && line.startsWith("bestmove")) {
+        const job = anCur;
+        anCur = null;
+        job.done(Object.values(job.lines).sort((a, b) => a.idx - b.idx));
+      }
+    };
+
+    analyzer.onerror = () => {
+      analyzerFailed = true;
+      if (anReadyResolve) { anReadyResolve(); anReadyResolve = null; }
+      if (anCur) { const job = anCur; anCur = null; job.done(null); }
+    };
+
+    analyzer.postMessage("uci");
+  }
+
+  // Devuelve una promesa con las líneas [{idx, depth, score, move}] (score desde el punto
+  // de vista de quien tiene el turno), o null si se canceló / falló.
+  function analyze(fen, movetime, multipv) {
+    if (!analyzer) return Promise.resolve(null);
+    const myGen = gen;
+    const p = anQueue.then(() => new Promise((resolve) => {
+      if (myGen !== gen) return resolve(null);
+      analyzerReadyP.then(() => {
+        if (myGen !== gen || analyzerFailed) return resolve(null);
+        anCur = { lines: {}, done: (arr) => resolve(myGen === gen ? arr : null) };
+        analyzer.postMessage("setoption name MultiPV value " + multipv);
+        analyzer.postMessage("position fen " + fen);
+        analyzer.postMessage("go movetime " + movetime);
+      });
+    }));
+    anQueue = p;
+    return p;
+  }
+
+  function cancelAnalysis() {
+    gen++;
+    pre = null;
+    if (anCur && analyzer) analyzer.postMessage("stop");
+  }
+
+  // Pre-análisis: mientras piensas, se analiza la posición actual (mejor jugada y alternativas)
+  let pre = null; // { fen, gen, p }
+  function ensurePre() {
+    if (!analyzer || game.game_over() || game.turn() !== playerColor) return;
+    const fen = game.fen();
+    if (pre && pre.fen === fen && pre.gen === gen) return;
+    pre = { fen, gen, p: analyze(fen, 900, 4) };
+  }
+
+  /* ============================================================
+     CLASIFICAR UNA JUGADA TUYA
+     ============================================================ */
+  const ep = (cp) => 1 / (1 + Math.pow(10, -cp / 400)); // puntos esperados (0 a 1)
+  const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+  function material(g, color) {
+    let s = 0;
+    for (const row of g.board())
+      for (const p of row)
+        if (p) s += (p.color === color ? 1 : -1) * VAL[p.type];
+    return s;
+  }
+
+  // ¿La jugada sacrifica material de verdad? (intercambio de 2 plies)
+  function isSacrifice(fenBefore, mv) {
+    const me = mv.color;
+    const g = new Chess(fenBefore);
+    const mat0 = material(g, me);
+    g.move({ from: mv.from, to: mv.to, promotion: mv.promotion });
+    const oppCaptures = g.moves({ verbose: true }).filter((m) => m.captured);
+    if (!oppCaptures.length) return false;
+    let worst = Infinity;
+    for (const c of oppCaptures) {
+      g.move(c);
+      let bestForMe = material(g, me);
+      for (const r of g.moves({ verbose: true })) {
+        if (!r.captured) continue;
+        g.move(r);
+        bestForMe = Math.max(bestForMe, material(g, me));
+        g.undo();
+      }
+      worst = Math.min(worst, bestForMe);
+      g.undo();
+    }
+    return worst - mat0 <= -2;
+  }
+
+  function fmtEval(cp) {
+    if (Math.abs(cp) >= 90000) {
+      const n = 100000 - Math.abs(cp);
+      return (cp > 0 ? "+" : "-") + (n === 0 ? "#" : "M" + n);
+    }
+    const v = cp / 100;
+    return (v > 0 ? "+" : "") + v.toFixed(2);
+  }
+
+  async function classifyUserMove(fenBefore, mv, prePromise, key, ply, prevMove, tok) {
+    const myGen = gen;
+    const lines = await prePromise;
+    if (myGen !== gen || tok !== fbToken || !lines || !lines.length) return;
+
+    const uci = mv.from + mv.to + (mv.promotion || "");
+    const best = lines[0];
+    const bestEP = ep(best.score);
+
+    // Evaluación de la jugada que hiciste (desde tu punto de vista)
+    let playedCp;
+    const same = lines.find((l) => l.move === uci);
+    if (same) {
+      playedCp = same.score;
+    } else {
+      const g = new Chess(fenBefore);
+      g.move({ from: mv.from, to: mv.to, promotion: mv.promotion });
+      if (g.in_checkmate()) playedCp = 100000;
+      else if (g.in_draw() || g.in_stalemate()) playedCp = 0;
+      else {
+        const after = await analyze(g.fen(), 700, 1);
+        if (myGen !== gen || tok !== fbToken || !after || !after.length) return;
+        playedCp = -after[0].score;
+      }
+    }
+
+    const playedEP = ep(playedCp);
+    const loss = Math.max(0, bestEP - playedEP);
+    const isBest = same === lines[0] || loss <= 0.005;
+
+    let k;
+    if (THEORY.has(key)) {
+      k = "book";
+    } else if (lines.length === 1) {
+      k = "best"; // única jugada posible
+    } else if (loss <= 0.02) {
+      const second = lines[1];
+      const gap = second ? bestEP - ep(second.score) : 0;
+      const trivialRecapture = mv.captured && prevMove && prevMove.captured && prevMove.to === mv.to;
+
+      if (loss <= 0.01 && playedEP >= 0.5 && bestEP <= 0.85 && isSacrifice(fenBefore, mv)) k = "brilliant";
+      else if (loss <= 0.01 && gap >= 0.15 && bestEP >= 0.3 && !trivialRecapture) k = "great";
+      else if (isBest) k = "best";
+      else k = "excellent";
+    } else if (loss <= 0.05) {
+      k = "good";
+    } else {
+      const missCond = bestEP >= 0.7 && playedEP >= 0.5 && loss >= 0.1;
+      if (missCond) k = "miss";
+      else if (loss <= 0.10) k = "inaccuracy";
+      else if (loss <= 0.20) k = "mistake";
+      else k = "blunder";
+    }
+
+    // Mejor jugada en notación SAN (para mostrar "Mejor era ...")
+    let bestSan = null;
+    try {
+      const gb = new Chess(fenBefore);
+      const bm = gb.move({
+        from: best.move.slice(0, 2),
+        to: best.move.slice(2, 4),
+        promotion: best.move.length > 4 ? best.move[4] : undefined
+      });
+      if (bm) bestSan = bm.san;
+    } catch (e) {}
+
+    if (myGen !== gen || tok !== fbToken) return;
+    classes[ply] = k;
+    lastUserCls = { square: mv.to, key: k };
+    showFeedback({ key: k, san: mv.san, bestSan, cp: playedCp * (mv.color === "w" ? 1 : -1) });
+    render();
+  }
+
+  function showPlaceholder() {
+    feedbackEl.innerHTML = '<div class="fb-text fb-dim">Tus jugadas se clasificarán aquí, como en Chess.com.</div>';
+  }
+
+  function showPending(san) {
+    feedbackEl.innerHTML = '<div class="fb-text fb-dim">Analizando <b>' + san + '</b>...</div>';
+  }
+
+  function showFeedback(r) {
+    const c = CLS[r.key];
+    const sub = r.bestSan && NEG.has(r.key) ? '<div class="fb-sub">Mejor era <b>' + r.bestSan + "</b></div>" : "";
+    feedbackEl.innerHTML =
+      '<div class="fb-icon" style="background:' + c.color + ";color:" + (c.fg || "#fff") + '">' + c.icon + "</div>" +
+      '<div class="fb-text"><div><b>' + r.san + "</b> " + c.phrase + "</div>" + sub + "</div>" +
+      '<div class="fb-eval ' + (r.cp >= 0 ? "pos" : "neg") + '">' + fmtEval(r.cp) + "</div>";
+  }
+
+  /* ============================================================
+     ESTILO FISCHER: elegir entre las candidatas del motor
+     ============================================================ */
+  function centerDist(sq) {
+    const f = "abcdefgh".indexOf(sq[0]);
+    const r = parseInt(sq[1], 10) - 1;
+    return Math.max(Math.abs(f - 3.5), Math.abs(r - 3.5));
+  }
+
+  function countPieces(g, color, type) {
+    let n = 0;
+    for (const row of g.board())
+      for (const p of row)
+        if (p && p.type === type && (!color || p.color === color)) n++;
+    return n;
+  }
+
+  function nonPawnPieces(g) {
+    let n = 0;
+    for (const row of g.board())
+      for (const p of row)
+        if (p && p.type !== "p" && p.type !== "k") n++;
+    return n;
+  }
+
+  function styleBonus(mv, gAfter, bestScore, plies) {
+    let b = 0;
+    const me = mv.color;
+    const opp = me === "w" ? "b" : "w";
+    const file = mv.to[0];
+    const endgame = nonPawnPieces(gAfter) <= 4;
+
+    // Fischer jugaba a ganar: rechaza las tablas si no está peor
+    if ((gAfter.in_draw() || gAfter.in_threefold_repetition()) && bestScore > -80) b -= 150;
+
+    // Cuando va mejor, simplifica con cambios limpios
+    if (mv.captured && bestScore > 40) b += 12;
+
+    // Pareja de alfiles y preferencia por alfil sobre caballo
+    if (countPieces(gAfter, me, "b") >= 2 && countPieces(gAfter, opp, "b") < 2) b += 10;
+    if (mv.piece === "b" && mv.captured === "n") b += 8;
+    if (mv.piece === "n" && mv.captured === "b") b -= 4;
+
+    // Seguridad del rey: enroque temprano
+    if (plies < 30 && (mv.flags.includes("k") || mv.flags.includes("q"))) b += 10;
+
+    // Apertura: peones centrales sí; dama temprana y peones de torre no
+    if (plies < 20) {
+      if (mv.piece === "p" && "cdef".includes(file)) b += 5;
+      if (mv.piece === "q") b -= 12;
+      if (mv.piece === "p" && "ah".includes(file)) b -= 8;
+    }
+
+    // Finales: rey activo y peones avanzando
+    if (endgame) {
+      if (mv.piece === "p") b += 6;
+      if (mv.piece === "k") b += (centerDist(mv.from) - centerDist(mv.to)) * 8;
+    }
+    return b;
+  }
+
+  function chooseStyleMove(fen, plies) {
+    const list = Object.values(cands).sort((a, b) => b.score - a.score);
+    if (!list.length) return null;
+
+    const best = list[0].score;
+    const era = ERAS[document.getElementById("era").value];
+
+    // Si hay mate a favor o la jugada es forzada, no se toca
+    if (best >= 90000 || list.length === 1) return { move: list[0].move, note: null };
+
+    const pool = list.filter((c) => c.score >= best - era.threshold && c.score > -90000);
+    let winner = null, bestTotal = -Infinity;
+    const shown = [];
+
+    for (const c of pool) {
+      const g = new Chess(fen);
+      const mv = g.move({
+        from: c.move.slice(0, 2),
+        to: c.move.slice(2, 4),
+        promotion: c.move.length > 4 ? c.move[4] : undefined
+      });
+      if (!mv) continue;
+      const bonus = styleBonus(mv, g, best, plies);
+      const total = c.score + bonus;
+      shown.push(mv.san + " (" + (c.score / 100).toFixed(2) + (bonus ? ", estilo " + (bonus > 0 ? "+" : "") + Math.round(bonus) : "") + ")");
+      if (total > bestTotal) { bestTotal = total; winner = c; }
+    }
+    return winner ? { move: winner.move, note: "Candidatas: " + shown.join(" · ") } : null;
+  }
+
+  function finishEngineSearch(engineBest) {
+    const plies = game.history().length;
+    const choice = chooseStyleMove(game.fen(), plies);
+    const uci = choice ? choice.move : engineBest;
+    infoEl.textContent = choice && choice.note ? "Motor + estilo Fischer. " + choice.note : "Motor (jugada forzada o clara).";
+    if (uci && uci !== "(none)") applyUci(uci);
+  }
+
+  function applyUci(uci) {
+    const from = uci.slice(0, 2);
+    const to = uci.slice(2, 4);
+    const promotion = uci.length > 4 ? uci[4] : undefined;
+    const m = game.move({ from, to, promotion });
+    if (m) lastMove = { from: m.from, to: m.to };
+    render();
+  }
+
+  /* ============================================================
+     TURNO DEL BOT: libro primero, motor después
+     ============================================================ */
+  function tryBook() {
+    const hist = game.history().map(strip);
+    const key = hist.join(" ");
+    const options = BOOK[botColor()][key];
+    if (!options) return null;
+
+    const shuffled = options.slice().sort(() => Math.random() - 0.5);
+    const legal = game.moves();
+    for (const san of shuffled) {
+      const found = legal.find((m) => strip(m) === san);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function maybeBotMove() {
+    if (engineThinking || game.game_over()) return;
+    if (game.turn() === playerColor) return;
+
+    const bookSan = tryBook();
+    if (bookSan) {
+      engineThinking = true;
+      updateStatus();
+      bookTimer = setTimeout(() => {
+        bookTimer = null;
+        const m = game.move(bookSan);
+        if (m) lastMove = { from: m.from, to: m.to };
+        engineThinking = false;
+        infoEl.textContent = "Libro de aperturas (repertorio de Fischer).";
+        render();
+      }, 600);
+      return;
+    }
+
+    if (!engineReady) return;
+    engineThinking = true;
+    cands = {};
+    updateStatus();
+    const era = ERAS[document.getElementById("era").value];
+    engine.postMessage("position fen " + game.fen());
+    engine.postMessage("go movetime " + era.movetime);
+  }
+
+  /* ============================================================
+     TABLERO
+     ============================================================ */
+  function render() {
+    boardEl.innerHTML = "";
+    const board = game.board();
+    const kingInCheck = game.in_check() ? findKing(game.turn()) : null;
+
+    const ranks = flipped ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+    const files = flipped ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+
+    for (const r of ranks) {
+      for (const f of files) {
+        const square = "abcdefgh"[f] + (8 - r);
+        const piece = board[r][f];
+        const div = document.createElement("div");
+        div.className = "sq " + ((r + f) % 2 === 0 ? "light" : "dark");
+        div.dataset.square = square;
+
+        if (lastMove && (square === lastMove.from || square === lastMove.to)) div.classList.add("last");
+        if (selected === square) div.classList.add("selected");
+        if (kingInCheck === square) div.classList.add("check");
+
+        const target = legalFromSelected.find((m) => m.to === square);
+        if (target) {
+          div.classList.add("hint");
+          if (target.captured || (target.flags && target.flags.includes("e"))) div.classList.add("capture");
+        }
+
+        if (piece) {
+          const span = document.createElement("span");
+          span.className = "piece-" + piece.color;
+          span.textContent = PIECES[piece.color + piece.type];
+          div.appendChild(span);
+        }
+
+        // Insignia de clasificación sobre tu última jugada
+        if (lastUserCls && lastUserCls.square === square && piece && piece.color === playerColor) {
+          const c = CLS[lastUserCls.key];
+          const badge = document.createElement("div");
+          badge.className = "badge";
+          badge.style.background = c.color;
+          badge.style.color = c.fg || "#fff";
+          badge.innerHTML = c.icon;
+          div.appendChild(badge);
+        }
+
+        div.addEventListener("click", () => onSquareClick(square));
+        boardEl.appendChild(div);
+      }
+    }
+    updateStatus();
+    updateMoves();
+    ensurePre();
+  }
+
+  function findKing(color) {
+    const board = game.board();
+    for (let r = 0; r < 8; r++)
+      for (let f = 0; f < 8; f++) {
+        const p = board[r][f];
+        if (p && p.type === "k" && p.color === color) return "abcdefgh"[f] + (8 - r);
+      }
+    return null;
+  }
+
+  function onSquareClick(square) {
+    if (game.game_over() || engineThinking) return;
+    if (game.turn() !== playerColor) return;
+
+    if (selected) {
+      const candidates = legalFromSelected.filter((m) => m.to === square);
+      if (candidates.length) {
+        let promotion = undefined;
+        if (candidates[0].flags.includes("p")) {
+          const choice = (prompt("Promoción: q = dama, r = torre, b = alfil, n = caballo", "q") || "q").toLowerCase();
+          promotion = "qrbn".includes(choice) ? choice : "q";
+        }
+
+        // Datos para clasificar la jugada (antes de moverla)
+        const fenBefore = game.fen();
+        const prevMove = game.history({ verbose: true }).slice(-1)[0] || null;
+        const preObj = pre && pre.fen === fenBefore ? pre : null;
+
+        const m = game.move({ from: selected, to: square, promotion });
+        if (m) {
+          lastMove = { from: m.from, to: m.to };
+          selected = null;
+          legalFromSelected = [];
+
+          const key = game.history().map(strip).join(" ");
+          const ply = game.history().length - 1;
+          const tok = ++fbToken;
+          lastUserCls = null;
+          showPending(m.san);
+          const prePromise = preObj ? preObj.p : analyze(fenBefore, 900, 4);
+          classifyUserMove(fenBefore, m, prePromise, key, ply, prevMove, tok);
+
+          render();
+          setTimeout(maybeBotMove, 200);
+          return;
+        }
+      }
+    }
+
+    const piece = game.get(square);
+    if (piece && piece.color === playerColor) {
+      selected = square;
+      legalFromSelected = game.moves({ square, verbose: true });
+    } else {
+      selected = null;
+      legalFromSelected = [];
+    }
+    render();
+  }
+
+  /* ============================================================
+     ESTADO Y MOVIMIENTOS
+     ============================================================ */
+  function updateStatus() {
+    // Tarjetas de jugador
+    const over = game.game_over();
+    botStateEl.textContent = engineThinking ? "pensando..." : (!over && game.turn() === botColor() ? "su turno" : "");
+    youStateEl.textContent = !over && game.turn() === playerColor ? "tu turno" : "";
+
+    if (game.in_checkmate()) {
+      const winner = game.turn() === playerColor ? "Bobby Fischer" : "¡Tú!";
+      statusEl.textContent = "Jaque mate. Gana: " + winner;
+    } else if (game.in_stalemate()) {
+      statusEl.textContent = "Tablas por ahogado.";
+    } else if (game.in_threefold_repetition()) {
+      statusEl.textContent = "Tablas por repetición.";
+    } else if (game.insufficient_material()) {
+      statusEl.textContent = "Tablas por material insuficiente.";
+    } else if (game.in_draw()) {
+      statusEl.textContent = "Tablas.";
+    } else if (engineThinking) {
+      statusEl.textContent = "Fischer está pensando...";
+    } else if (!engineReady && game.turn() !== playerColor) {
+      statusEl.textContent = "Cargando motor...";
+    } else {
+      statusEl.textContent = (game.turn() === playerColor ? "Tu turno" : "Turno de Fischer") +
+        (game.in_check() ? " (jaque)" : "");
+    }
+  }
+
+  function updateMoves() {
+    const hist = game.history();
+    const sym = (i) => {
+      const k = classes[i];
+      return k && SHOWN.has(k)
+        ? '<span class="ms" style="color:' + CLS[k].color + '">' + CLS[k].icon + "</span>"
+        : "";
+    };
+    let out = "";
+    for (let i = 0; i < hist.length; i += 2) {
+      out += '<span class="mv">' + (i / 2 + 1) + ". " + hist[i] + sym(i) +
+        (hist[i + 1] ? " " + hist[i + 1] + sym(i + 1) : "") + "</span>";
+    }
+    movesEl.innerHTML = out;
+    movesEl.scrollTop = movesEl.scrollHeight;
+  }
+
+  /* ============================================================
+     CONTROLES
+     ============================================================ */
+  function cancelBotThinking() {
+    if (bookTimer) {
+      clearTimeout(bookTimer);
+      bookTimer = null;
+    } else if (engineThinking && engine) {
+      engine.postMessage("stop");
+      staleBest++;
+    }
+    engineThinking = false;
+  }
+
+  function newGame() {
+    cancelBotThinking();
+    cancelAnalysis();
+    fbToken++;
+
+    game.reset();
+    lastMove = null;
+    selected = null;
+    legalFromSelected = [];
+    infoEl.textContent = "";
+    classes.length = 0;
+    lastUserCls = null;
+    showPlaceholder();
+
+    const c = document.getElementById("color").value;
+    playerColor = c === "r" ? (Math.random() < 0.5 ? "w" : "b") : c;
+    flipped = playerColor === "b";
+
+    if (engineReady) engine.postMessage("ucinewgame");
+    render();
+    setTimeout(maybeBotMove, 400);
+  }
+
+  function undo() {
+    if (engineThinking) return;
+    cancelAnalysis();
+    fbToken++;
+
+    game.undo();
+    if (game.turn() !== playerColor) game.undo();
+    lastMove = null;
+    selected = null;
+    legalFromSelected = [];
+    infoEl.textContent = "";
+    classes.length = Math.min(classes.length, game.history().length);
+    lastUserCls = null;
+    showPlaceholder();
+    render();
+  }
+
+  document.getElementById("newGame").addEventListener("click", newGame);
+  document.getElementById("undo").addEventListener("click", undo);
+  document.getElementById("flip").addEventListener("click", () => { flipped = !flipped; render(); });
+
+  showPlaceholder();
+  render();
+  startEngine();
+  startAnalyzer();
+  ensurePre();
+</script>
+</body>
+</html>
